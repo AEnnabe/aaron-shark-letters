@@ -299,6 +299,8 @@ function pill(label, cx, cy, maxW, want, border, opt = {}) {
     if (n) go(n);
   });
   if (lv) { lv.style.display = 'none'; lv.parentNode.insertBefore(wrap, lv.nextSibling); }
+  const trapLink = document.getElementById('trapAttackLink');
+  if (trapLink) wrap.parentNode.insertBefore(trapLink, wrap);
   // ?level=3 (Spooky Word Hunt) / ?level=4..27: a tap anywhere on the start screen starts that runner level
   const want = parseInt(P.get('level'), 10);
   if (want === 28) start.addEventListener('click', e => { if (e.target.closest('.rpick')) return; e.stopPropagation(); go(28); }, true);
