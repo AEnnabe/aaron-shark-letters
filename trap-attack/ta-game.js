@@ -16,7 +16,7 @@
     placed: {}, coinsRun: 0, stars: 0, found: {},
     burglars: [], fx: [], prints: [], pathI: 0,
     pick: null, pendingPad: null, selectedTrap: null,
-    waveT: 0, chains: 0, manuals: 0, scareNeed: 3,
+    waveT: 0, chains: 0, manuals: 0, scareNeed: 3, shots: [], plan: null,
     toast: '', toastT: 0, speakHint: '',
     sandbox: false, siblingTurn: 0, timeAcc: 0,
   };
@@ -76,14 +76,25 @@
   function levelDef() { return D.LEVELS[clamp(G.level, 1, 10) - 1]; }
   function roomsNow() { return G.sandbox ? D.HOUSE : levelDef().rooms; }
   function pathNow() { return G.sandbox ? ['porch', 'living', 'kitchen', 'stairs'] : (levelDef().path || levelDef().rooms); }
+  function padCount() { return W < 560 ? 2 : 3; }
   function padsFor(room) {
-    const n = G.sandbox ? 4 : Math.min(4, 2 + Math.floor(levelDef().pads / 3));
+    if (G.stage === 'prepare' && Art.battleLayout) {
+      return Art.battleLayout(W, H, roomsNow(), pathNow(), padCount()).pads.filter(p => p.room === room);
+    }
+    const n = padCount();
     const pads = [];
     const py = 0.74 * H;
     const start = W < 520 ? 0.18 : 0.28;
     const step = W < 520 ? 0.22 : 0.16;
     for (let i = 0; i < n; i++) pads.push({ id: room + '_' + i, room, x: W * (start + i * step), y: py, i });
     return pads;
+  }
+  function roomPadPos(pl) {
+    const n = padCount();
+    const i = +(String(pl.pad).split('_').pop()) || 0;
+    const start = W < 520 ? 0.18 : 0.28;
+    const step = W < 520 ? 0.22 : 0.16;
+    return { x: W * (start + Math.min(i, n - 1) * step), y: 0.74 * H };
   }
   function allPads() { return roomsNow().flatMap(padsFor); }
 
@@ -322,7 +333,7 @@
   function startRound(n) {
     A.unlock(); A.startMusic('xmas');
     G.level = n; G.screen = 'play'; G.paused = false; G.stage = 'explore';
-    G.room = roomsNow()[0]; G.placed = {}; G.found = {}; G.fx = []; G.prints = [];
+    G.room = roomsNow()[0]; G.placed = {}; G.found = {}; G.fx = []; G.prints = []; G.shots = [];
     G.burglars = []; G.pick = null; G.selectedTrap = null; G.chains = 0; G.manuals = 0;
     G.profile.rounds = (G.profile.rounds || 0) + 1;
     G.profile.analytics.sessions = (G.profile.analytics.sessions || 0) + 1;
@@ -337,10 +348,10 @@
     const rooms = roomsNow();
     ui.insertAdjacentHTML('beforeend', hudBar());
     ui.insertAdjacentHTML('beforeend', `<div class="stagebar">${stageLabel()}</div>`);
-    ui.insertAdjacentHTML('beforeend', `<div class="rooms hit">${rooms.map(r => `<button data-r="${r}" class="${G.room === r ? 'on' : ''}" title="${D.ROOMS[r].name}">${D.ROOMS[r].icon}</button>`).join('')}</div>`);
+    if (G.stage !== 'prepare') ui.insertAdjacentHTML('beforeend', `<div class="rooms hit">${rooms.map(r => `<button data-r="${r}" class="${G.room === r ? 'on' : ''}" title="${D.ROOMS[r].name}">${D.ROOMS[r].icon}</button>`).join('')}</div>`);
     if (G.stage === 'explore') {
       ui.insertAdjacentHTML('beforeend', `<div class="row hit" style="position:absolute;right:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 12px)"><button class="btn g" id="toPrep">Set traps ▶</button></div>`);
-      on($('#toPrep'), 'click', () => { G.stage = 'prepare'; A.speak('Drag or tap a trap, then tap a glowing spot!'); render(); });
+      on($('#toPrep'), 'click', () => { G.stage = 'prepare'; A.speak('This is the battle plan! Pick a trap, then tap a circled spot!'); render(); });
     }
     if (G.stage === 'prepare') {
       const traps = availableTraps();
@@ -354,6 +365,13 @@
       on($('#goWave'), 'click', startWave);
     }
     if (G.stage === 'wave') {
+      const live = G.burglars.filter(b => !b.gone);
+      if (live.length) {
+        ui.insertAdjacentHTML('beforeend', `<div class="couragehud hit">${live.map(b => {
+          const m = Art.courageMood(b.courage);
+          return `<div class="cbar"><b>${m.face} ${b.name}</b><span>Courage</span><i style="width:${Math.max(4, b.courage)}%;background:${m.col}"></i><em>${Math.round(b.courage)}</em></div>`;
+        }).join('')}</div>`);
+      }
       const mans = Object.values(G.placed).filter(p => {
         const tr = D.TRAPS.find(x => x.id === p.trap); return tr && tr.manual && !p.used && p.room === G.room;
       });
@@ -378,7 +396,7 @@
   }
 
   function stageLabel() {
-    return G.stage === 'explore' ? '1 · Explore the house' : G.stage === 'prepare' ? '2 · Place your traps' : G.stage === 'wave' ? '3 · Here they come!' : '4 · Celebrate!';
+    return G.stage === 'explore' ? '1 · Explore the house' : G.stage === 'prepare' ? '2 · Battle Plan' : G.stage === 'wave' ? '3 · Here they come!' : '4 · Celebrate!';
   }
   function trayLabel(t) {
     if (G.sandbox) return t.name.split(' ')[0];
@@ -492,16 +510,18 @@
 
   function startWave() {
     if (!Object.keys(G.placed).length && !G.sandbox) { A.speak('Place at least one trap first!'); toast('Place a trap on a glowing spot.'); return; }
-    G.stage = 'wave'; G.waveT = 0; G.pathI = 0;
+    G.stage = 'wave'; G.waveT = 0; G.pathI = 0; G.shots = []; G.toastT = 0;
+    Object.values(G.placed).forEach(pl => { const p = roomPadPos(pl); pl.x = p.x; pl.y = p.y; pl.fireT = 0; });
+    G.room = pathNow()[0];
     const ids = G.sandbox ? ['wobble', 'noodle'] : levelDef().burglars;
     const spd = (G.sandbox ? 0.8 : levelDef().speed) * (0.85 + 0.08 * (G.profile.settings.gameplay || 1));
     G.burglars = ids.map((id, i) => {
       const d = burglarDef(id);
       return {
         id, name: d.name, skin: d.skin, suit: d.suit, hat: d.hat, accent: d.accent, voice: d.voice,
-        x: 36 - i * 70, y: 0.72 * H, vx: 70 * spd, vy: 0, scare: 0, state: 'walk',
+        x: 78 - i * 64, y: 0.72 * H, vx: 70 * spd, vy: 0, scare: 0, courage: 100, state: 'walk',
         roomI: 0, mood: 'sneak', phase: i, say: '', sayT: 0, hit: {}, scale: Math.min(W, H) / 420,
-        loot: false, gone: false, spin: 0, bubble: false,
+        loot: false, gone: false, spin: 0, bubble: false, react: '', reactT: 0, meterShake: 0,
       };
     });
     A.speak(ids.length > 1 ? 'Wobble and Noodle are here! Tap the traps!' : 'Wobble is tiptoeing in!');
@@ -517,12 +537,15 @@
   function firePad(padId, manual) {
     const pl = G.placed[padId]; if (!pl || pl.used) return;
     const trap = D.TRAPS.find(t => t.id === pl.trap); if (!trap) return;
-    pl.used = true; if (manual) G.manuals++;
+    pl.used = true; pl.fireT = 0.01; if (manual) G.manuals++;
+    const pos = roomPadPos(pl);
+    pl.x = pos.x; pl.y = pos.y;
     A.playTrap(trap.id);
-    burst(pl.x, pl.y, trap.color, 16);
+    burst(pl.x, pl.y, trap.color, 18);
+    G.shots.push({ id: trap.id, x: pl.x, y: pl.y - 10, vx: 160, vy: -180, life: 0.7, s: Math.min(W, H) / 420 });
     G.burglars.forEach(b => {
       if (b.gone || b.roomI !== pathNow().indexOf(pl.room)) return;
-      if (Math.abs(b.x - pl.x) < 110 || manual) hitBurglar(b, trap, pl);
+      if (Math.abs(b.x - pl.x) < 120 || manual) hitBurglar(b, trap, pl);
     });
     render();
   }
@@ -530,21 +553,31 @@
   function hitBurglar(b, trap, pl) {
     if (b.hit[trap.id] && trap.effect !== 'launch') return;
     b.hit[trap.id] = true;
-    b.mood = 'hit'; b.scare += trap.effect === 'flee' ? 3 : trap.effect === 'launch' ? 2 : 1;
+    const drain = trap.courage || 22;
+    b.courage = Math.max(0, (b.courage == null ? 100 : b.courage) - drain);
+    b.meterShake = 0.45;
+    b.mood = 'hit';
+    b.react = trap.react || 'flail';
+    b.reactT = 0;
+    G.fx.push({ x: Math.max(70, Math.min(W - 70, b.x)), y: b.y - 130, vx: 0, vy: -28, r: 16, life: 1.2, color: '#e23b3b', kind: 'call', text: '-' + drain + ' Courage!' });
     const lines = D.REACTIONS[trap.id] || ['Yikes!', 'Not the face!', 'I regret this plan!'];
     sayBurglar(b, pick(lines));
-    if (trap.id === 'feather') { b.feathers = true; sayBurglar(b, pick(D.REACTIONS.feather)); }
-    if (trap.id === 'bubble' || trap.id === 'gum') { b.bubble = true; b.vy = -50; b.state = 'float'; sayBurglar(b, pick(D.REACTIONS.bubble)); }
-    if (trap.id === 'spaghetti') { b.spaghetti = true; sayBurglar(b, pick(D.REACTIONS.spaghetti)); }
-    if (trap.id === 'slime') { b.slime = true; G.prints.push({ x: b.x, y: b.y + 30, life: 6 }); sayBurglar(b, pick(D.REACTIONS.slime)); }
+    if (trap.id === 'feather') { b.feathers = true; }
+    if (trap.id === 'bubble') { b.bubble = true; b.vy = -50; b.state = 'float'; }
+    if (trap.id === 'spaghetti') { b.spaghetti = true; }
+    if (trap.id === 'slime' || trap.id === 'banana' || trap.id === 'whoopee') { b.slime = trap.id === 'slime' || b.slime; G.prints.push({ x: b.x, y: b.y + 30, life: 6 }); }
     if (trap.id === 'paint') b.paint = pick(['#ff5d8f', '#4dc4ff', '#ffd84d', '#5fd36a']);
     if (trap.id === 'pie') b.cream = true;
-    if (trap.effect === 'slow') { b.vx *= 0.35; b.state = 'daze'; setTimeout(() => { if (b.state === 'daze') { b.state = 'walk'; b.vx = Math.abs(b.vx) + 40; } }, 900); }
-    if (trap.effect === 'launch' || trap.chain === 'launch' || trap.chain === 'bounce' || trap.chain === 'slide') {
-      b.vy = trap.chain === 'slide' ? -40 : -220; b.vx = 180; b.state = 'air'; G.chains++;
+    if (b.react === 'slip' || b.react === 'splat' || b.react === 'flail' || b.react === 'chicken' || b.react === 'pasta' || b.react === 'jump' || b.react === 'boo') {
+      b.vx *= 0.15; b.state = 'daze';
     }
-    if (trap.effect === 'flee' || b.scare >= 3) { b.state = 'flee'; b.vx = -140; b.mood = 'sad'; }
-    if (trap.effect === 'drop') b.loot = false;
+    if (b.react === 'launch') {
+      b.vy = -260; b.vx = -160; b.state = 'air'; b.spin = 0; G.chains++;
+    }
+    if (b.courage <= 0) {
+      b.courage = 0; b.state = 'flee'; b.vx = -170; b.react = ''; b.faceLeft = true;
+      sayBurglar(b, pick(D.REACTIONS.retreat));
+    }
     if (G.burglars.filter(x => !x.gone).length > 1 && Math.random() < 0.35) {
       const other = G.burglars.find(x => x !== b && !x.gone);
       if (other) sayBurglar(other, pick(D.REACTIONS.argue));
@@ -608,13 +641,22 @@
         if (Math.random() < 0.25 && G.profile.collectibles.indexOf(hit.id) < 0) G.profile.collectibles.push(hit.id);
       }
     }
-    if (G.stage === 'prepare' && G.selectedTrap) {
-      const pad = padsFor(G.room).find(pd => dist(p, pd) < 42);
-      if (pad) {
-        G.placed[pad.id] = { pad: pad.id, room: G.room, trap: G.selectedTrap, x: pad.x, y: pad.y, used: false };
-        A.sfx.place(); toast('Trap ready!');
-        G.selectedTrap = null; render();
+    if (G.stage === 'prepare') {
+      const layout = Art.battleLayout(W, H, roomsNow(), pathNow(), padCount());
+      const roomHit = Object.keys(layout.rooms).map(id => layout.rooms[id]).find(r => p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h);
+      if (roomHit) G.room = roomHit.id;
+      if (G.selectedTrap) {
+        const pad = layout.pads.find(pd => dist(p, pd) < 20);
+        if (pad) {
+          const floor = roomPadPos({ pad: pad.id });
+          G.placed[pad.id] = { pad: pad.id, room: pad.room, trap: G.selectedTrap, x: floor.x, y: floor.y, used: false, fireT: 0 };
+          G.room = pad.room;
+          A.sfx.place(); toast('Trap marked on the battle plan!');
+          G.selectedTrap = null; render();
+          return;
+        }
       }
+      render();
     }
     if (G.stage === 'wave') {
       const pad = Object.values(G.placed).find(pl => pl.room === G.room && dist(p, pl) < 44);
@@ -630,7 +672,10 @@
   /* ---------- loop ---------- */
   function update(dt, t) {
     flakes.forEach(f => { f.y += f.v * dt; f.x += Math.sin(t + f.y * 0.01) * 10 * dt; if (f.y > H) { f.y = -8; f.x = Math.random() * W; } });
-    G.fx.forEach(p => { p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 240 * dt; p.life -= dt; });
+    G.fx.forEach(p => { p.x += p.vx * dt; p.y += p.vy * dt; if (p.kind !== 'call') p.vy += 240 * dt; p.life -= dt; });
+    G.shots.forEach(s => { s.x += s.vx * dt; s.y += s.vy * dt; s.vy += 280 * dt; s.life -= dt; });
+    G.shots = G.shots.filter(s => s.life > 0);
+    Object.values(G.placed).forEach(pl => { if (pl.fireT) pl.fireT += dt; });
     G.fx = G.fx.filter(p => p.life > 0);
     G.prints.forEach(p => p.life -= dt); G.prints = G.prints.filter(p => p.life > 0);
     if (G.toastT > 0) { G.toastT -= dt; if (G.toastT <= 0 && G.screen === 'play') render(); }
@@ -642,9 +687,15 @@
     G.burglars.forEach(b => {
       if (b.gone) return;
       if (b.sayT > 0) { b.sayT -= dt; if (b.sayT <= 0) b.say = ''; }
-      if (b.state === 'float') { b.y += b.vy * dt; b.vy -= 10 * dt; if (b.y < H * 0.2) { b.gone = true; b.scare = 9; } return; }
-      if (b.state === 'air') { const ground = 0.72 * H; b.x += b.vx * dt; b.y += b.vy * dt; b.vy += 520 * dt; b.spin += dt * 8; if (b.y >= ground) { b.y = ground; b.state = b.scare >= 3 ? 'flee' : 'walk'; b.vy = 0; b.spin = 0; b.vx = b.state === 'flee' ? -120 : 80; } }
-      else { b.x += b.vx * dt; b.y = 0.72 * H; }
+      if (b.reactT != null && b.react) b.reactT += dt;
+      if (b.meterShake > 0) b.meterShake -= dt;
+      if (b.state === 'daze' && b.reactT > 1.15) {
+        if (b.courage <= 0) { b.state = 'flee'; b.vx = -170; }
+        else { b.state = 'walk'; b.vx = 70; b.react = ''; }
+      }
+      if (b.state === 'float') { b.y += b.vy * dt; b.vy -= 10 * dt; if (b.y < H * 0.2) { b.gone = true; b.courage = 0; } return; }
+      if (b.state === 'air') { const ground = 0.72 * H; b.x += b.vx * dt; b.y += b.vy * dt; b.vy += 520 * dt; b.spin += dt * 10; if (b.y >= ground) { b.y = ground; b.vy = 0; b.spin = 0; if (b.courage <= 0) { b.state = 'flee'; b.vx = -170; } else { b.state = 'daze'; b.react = 'slip'; b.reactT = 0.5; b.vx = 20; } } }
+      else { b.x += b.vx * dt; b.y = 0.72 * H; if (b.state !== 'flee') b.x = Math.max(64, b.x); }
       if (b.slime) G.prints.push({ x: b.x, y: b.y + 28, life: 4 });
       const room = rooms[b.roomI];
       if (room) {
@@ -664,8 +715,8 @@
     });
     const live = G.burglars.filter(b => !b.gone);
     if (!live.length && G.waveT > 1.2) {
-      const escaped = G.burglars.some(b => b.loot && b.scare < 3);
-      finishWave(!escaped || G.burglars.every(b => b.scare >= 2));
+      const escaped = G.burglars.some(b => b.loot && b.courage > 0);
+      finishWave(!escaped || G.burglars.every(b => b.courage <= 0));
     }
   }
 
@@ -676,6 +727,11 @@
       Art.drawRoom(ctx, 'living', W, H, t, G.profile && G.profile.decor);
       Art.snow(ctx, flakes, W, H);
       if (G.profile) Art.drawKid(ctx, W * 0.5, H * 0.7, Math.min(W, H) / 520, G.profile, t, false);
+      return;
+    }
+    if (G.stage === 'prepare') {
+      G.plan = Art.drawBattlePlan(ctx, W, H, t, roomsNow(), pathNow(), G.placed, G.room);
+      Art.drawFx(ctx, G.fx);
       return;
     }
     Art.drawRoom(ctx, G.room, W, H, t, G.profile.decor);
@@ -691,7 +747,10 @@
       padsFor(G.room).forEach(pd => {
         if (G.stage === 'prepare' && !G.placed[pd.id]) Art.drawPad(ctx, pd, t, !!G.selectedTrap);
         const pl = G.placed[pd.id];
-        if (pl) Art.drawTrapIcon(ctx, pl.trap, pl.x, pl.y - 8, Math.min(W, H) / 420, t, G.stage === 'wave' && !pl.used);
+        if (pl) {
+          const pos = roomPadPos(pl);
+          Art.drawTrapIcon(ctx, pl.trap, pos.x, pos.y - 10, Math.min(W, H) / 380, t, G.stage === 'wave' && !pl.used, pl.fireT || 0);
+        }
       });
     }
     G.burglars.forEach(b => {
@@ -699,6 +758,7 @@
       if (pathNow()[b.roomI] !== G.room) return;
       Art.drawBurglar(ctx, b, t);
     });
+    G.shots.forEach(s => Art.drawTrapIcon(ctx, s.id, s.x, s.y, s.s, t, false, 1 - s.life));
     Art.drawFx(ctx, G.fx);
   }
 
