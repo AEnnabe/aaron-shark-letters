@@ -155,6 +155,19 @@ window.TA_DATA = (() => {
     ghost:   ['NOPE NOPE NOPE!', 'I believe in ghosts now!', 'Friendly? FRIENDLY?!'],
     toilet:  ['The toilet just judged me.', 'It said I need a hobby.', 'Flush of shame!'],
     argue:   ['This is YOUR fault, Wobble!', 'My fault? You packed the rubber chicken!', 'Next time we rob a salad.'],
+    glove: ['My hat is in another room!', 'That glove has opinions!', 'I did not order a punch!'],
+    balloon: ['I am a walking puddle!', 'Who threw the sky at me?', 'Sploosh! My socks are swimming!'],
+    ball: ['Boing! I am a basketball!', 'The ball started it!', 'I can see my shoes from here!'],
+    confetti: ['Is it my birthday? Wait, no!', 'Party foul! Party FOUL!', 'I am wearing the decorations!'],
+    string: ['I am a walking craft project!', 'Get this noodle off my nose!', 'Sticky! Sticky! Sticky!'],
+    ducks: ['Quack attack! Quack ATTACK!', 'The ducks have formed a union!', 'I slipped on a duck!'],
+    pillow: ['Soft! But also FAST!', 'Pillow fight gone wrong!', 'I lost to a cushion!'],
+    snowball: ['Winter is rude!', 'I am a snow cone now!', 'Cold! Cold! Cold!'],
+    whoopee: ['That was NOT me!', 'Excuse me, floor!', 'My shoes jumped off!'],
+    snowman: ['The snowman blinked!', 'He is on THEIR team!', 'Frosty is a snitch!'],
+    popcorn: ['Movie night ambush!', 'Pop! Pop! In my ears!', 'I smell like a cinema!'],
+    paint: ['I am a rainbow now!', 'Who painted my face?', 'Abstract art attack!'],
+    retreat: ['I QUIT! I QUIT!', 'Nope! Back to the car!', 'My courage went on vacation!'],
   };
 
   const OBJECT_FUN = {
@@ -197,6 +210,18 @@ window.TA_DATA = (() => {
     castle:'A tiny flag waves from the block castle.',
     drum:'Boom boom! The burglars will hear that. Good.',
     swing:'The swing creaks a lullaby.',
+    glove: ['My hat is in another room!', 'That glove has opinions!', 'I did not order a punch!'],
+    balloon: ['I am a walking puddle!', 'Who threw the sky at me?', 'Sploosh! My socks are swimming!'],
+    ball: ['Boing! I am a basketball!', 'The ball started it!', 'I can see my shoes from here!'],
+    confetti: ['Is it my birthday? Wait, no!', 'Party foul! Party FOUL!', 'I am wearing the decorations!'],
+    string: ['I am a walking craft project!', 'Get this noodle off my nose!', 'Sticky! Sticky! Sticky!'],
+    ducks: ['Quack attack! Quack ATTACK!', 'The ducks have formed a union!', 'I slipped on a duck!'],
+    pillow: ['Soft! But also FAST!', 'Pillow fight gone wrong!', 'I lost to a cushion!'],
+    snowball: ['Winter is rude!', 'I am a snow cone now!', 'Cold! Cold! Cold!'],
+    whoopee: ['That was NOT me!', 'Excuse me, floor!', 'My shoes jumped off!'],
+    snowman: ['The snowman blinked!', 'He is on THEIR team!', 'Frosty is a snitch!'],
+    popcorn: ['Movie night ambush!', 'Pop! Pop! In my ears!', 'I smell like a cinema!'],
+    paint: ['I am a rainbow now!', 'Who painted my face?', 'Abstract art attack!'],
     snowman:'The snowman tips his hat. He is on your team.',
     fence:'A mitten is stuck on the fence. Yours? Maybe.',
     map:'The map shows a room that is not on any blueprint.',
@@ -236,7 +261,23 @@ window.TA_DATA = (() => {
     { id:10, name:'Christmas Eve Finale', rooms:['yard','porch','living','kitchen','stairs','bedroom','play','bath'], path:['yard','porch','living','kitchen','stairs','bedroom'], burglars:['wobble','noodle'], pads:8, traps:PLAYABLE, speed:1.08, story:'The whole house twinkles. Wobble and Noodle brought a bigger sack. You brought better traps.' },
   ];
 
-  TRAPS.forEach(t => { t.playable = PLAYABLE.indexOf(t.id) >= 0; t.pic = t.id; });
+  const COURAGE = {
+    banana:28, pie:32, glove:36, balloon:22, bubble:40, ball:30, confetti:18, feather:26,
+    string:22, ducks:32, pillow:30, spaghetti:26, snowball:32, slime:22, whoopee:24,
+    snowman:42, popcorn:18, paint:20,
+  };
+  const REACT = {
+    banana:'slip', pie:'splat', glove:'launch', balloon:'splat', bubble:'float', ball:'launch',
+    confetti:'flail', feather:'chicken', string:'flail', ducks:'launch', pillow:'launch',
+    spaghetti:'pasta', snowball:'launch', slime:'slip', whoopee:'jump', snowman:'boo',
+    popcorn:'flail', paint:'splat',
+  };
+  TRAPS.forEach(t => {
+    t.playable = PLAYABLE.indexOf(t.id) >= 0;
+    t.pic = t.id;
+    t.courage = COURAGE[t.id] || 20;
+    t.react = REACT[t.id] || 'flail';
+  });
 
-  return { TRAPS, WORLDS, ROOMS, BURGLARS, PETS, COSTUMES, HAIRS, COLORS, LEARN, WORDS, SIGHT, CHALLENGES, STORIES, JOKES, REACTIONS, OBJECT_FUN, DECOR, ABILITIES, PLAYABLE, HOUSE, LEVELS };
+  return { TRAPS, WORLDS, ROOMS, BURGLARS, PETS, COSTUMES, HAIRS, COLORS, LEARN, WORDS, SIGHT, CHALLENGES, STORIES, JOKES, REACTIONS, OBJECT_FUN, DECOR, ABILITIES, PLAYABLE, HOUSE, LEVELS, COURAGE, REACT };
 })();
